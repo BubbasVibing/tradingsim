@@ -27,7 +27,7 @@ export function ProgressIndicator({
           className={cn(
             "font-medium",
             isComplete
-              ? "text-green-600 dark:text-green-400"
+              ? "text-success"
               : "text-muted-foreground"
           )}
         >

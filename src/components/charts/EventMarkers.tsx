@@ -19,7 +19,7 @@ const EVENT_COLORS: Record<EventType, string> = {
   EARNINGS_MISS: "#f97316",
   GEOPOLITICAL: "#a855f7",
   REGULATORY: "#eab308",
-  MACRO_DATA: "#06b6d4",
+  MACRO_DATA: "#64748b",
   BLACK_SWAN: "#ec4899",
   CUSTOM: "#6b7280",
 };

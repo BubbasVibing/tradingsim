@@ -103,8 +103,8 @@ export function MetricsPanel({ metrics, initialCapital = 100000 }: MetricsPanelP
           className={cn(
             "text-lg font-bold tabular-nums",
             metrics.totalReturn >= 0
-              ? "text-green-600 dark:text-green-400"
-              : "text-red-600 dark:text-red-400"
+              ? "text-success"
+              : "text-destructive"
           )}
         >
           Final: {formatCurrency(finalCapital)}
@@ -124,9 +124,9 @@ export function MetricsPanel({ metrics, initialCapital = 100000 }: MetricsPanelP
                 className={cn(
                   "text-lg font-bold tabular-nums",
                   item.colorize && item.rawValue > 0
-                    ? "text-green-600 dark:text-green-400"
+                    ? "text-success"
                     : item.colorize && item.rawValue < 0
-                      ? "text-red-600 dark:text-red-400"
+                      ? "text-destructive"
                       : ""
                 )}
               >

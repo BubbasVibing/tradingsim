@@ -13,11 +13,11 @@ interface EventTimelineProps {
 }
 
 function impactColor(score: number): string {
-  if (score >= 5) return "text-green-600 dark:text-green-400";
-  if (score > 0) return "text-green-500 dark:text-green-300";
+  if (score >= 5) return "text-success";
+  if (score > 0) return "text-success/80";
   if (score === 0) return "text-muted-foreground";
-  if (score > -5) return "text-red-500 dark:text-red-300";
-  return "text-red-600 dark:text-red-400";
+  if (score > -5) return "text-destructive/80";
+  return "text-destructive";
 }
 
 function eventTypeBadgeVariant(

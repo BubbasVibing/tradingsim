@@ -1,278 +1,443 @@
 "use client";
 
+import { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { TradingChart } from "@/components/charts/TradingChart";
+import { TradingChart, type TradeMarker } from "@/components/charts/TradingChart";
 import { useEvents } from "@/hooks/useEvents";
 import { useStrategies } from "@/hooks/useStrategies";
 import { useOHLCVData } from "@/hooks/useOHLCVData";
-import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Calendar, TrendingUp, PlayCircle } from "lucide-react";
+import { Play, RotateCcw } from "lucide-react";
 import { formatDate } from "@/lib/utils/formatters";
-import type { SavedBacktestResult } from "@/types";
+import { cn } from "@/lib/utils";
+import type { OHLCVBar } from "@/types";
 
+// ── Watchlist tickers ──────────────────────────────────────────
+const TICKERS = [
+  { symbol: "BTCUSD", name: "Bitcoin" },
+  { symbol: "AAPL", name: "Apple" },
+  { symbol: "ETHUSD", name: "Ethereum" },
+  { symbol: "SPY", name: "S&P 500" },
+  { symbol: "TSLA", name: "Tesla" },
+];
+
+// Static placeholder prices for tickers without live data
+const STATIC_PRICES: Record<string, { price: number; change: number }> = {
+  ETHUSD: { price: 3421.85, change: 1.47 },
+  SPY: { price: 518.26, change: 0.32 },
+  TSLA: { price: 248.91, change: -2.14 },
+};
+
+// ── Helpers ────────────────────────────────────────────────────
+function generateDemoTradeMarkers(bars: OHLCVBar[]): TradeMarker[] {
+  const markers: TradeMarker[] = [];
+  if (bars.length < 20) return markers;
+
+  let inPosition = false;
+  let entryPrice = 0;
+  let consecutiveRed = 0;
+  let consecutiveGreen = 0;
+
+  for (let i = 1; i < bars.length; i++) {
+    const bar = bars[i];
+    const isRed = bar.close < bar.open;
+
+    if (isRed) {
+      consecutiveRed++;
+      consecutiveGreen = 0;
+    } else {
+      consecutiveGreen++;
+      consecutiveRed = 0;
+    }
+
+    if (!inPosition && consecutiveRed >= 3 && i < bars.length - 10) {
+      markers.push({
+        time: bar.timestamp,
+        position: "belowBar",
+        color: "#22c55e",
+        shape: "arrowUp",
+        text: "BUY",
+      });
+      inPosition = true;
+      entryPrice = bar.close;
+      consecutiveRed = 0;
+    } else if (inPosition) {
+      const gain = (bar.close - entryPrice) / entryPrice;
+      if (gain >= 0.05 || gain <= -0.03 || consecutiveGreen >= 3) {
+        markers.push({
+          time: bar.timestamp,
+          position: "aboveBar",
+          color: "#ef4444",
+          shape: "arrowDown",
+          text: gain >= 0 ? "SELL +$" : "SELL",
+        });
+        inPosition = false;
+        entryPrice = 0;
+        consecutiveGreen = 0;
+      }
+    }
+  }
+
+  return markers;
+}
+
+function fmtPrice(price: number): string {
+  return price.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+// ── Component ──────────────────────────────────────────────────
 export default function DashboardPage() {
   const { events, isLoading: eventsLoading } = useEvents();
   const { strategies, isLoading: strategiesLoading } = useStrategies();
-  const { data: results = [] } = useQuery<SavedBacktestResult[]>({
-    queryKey: ["backtest-results"],
-    queryFn: async () => {
-      const res = await fetch("/api/results");
-      if (!res.ok) throw new Error("Failed to fetch results");
-      return res.json();
-    },
-  });
+  const { data: btcData } = useOHLCVData({ symbol: "BTCUSD", timeframe: "1d", year: 2024 });
+  const { data: aaplData } = useOHLCVData({ symbol: "AAPL", timeframe: "1d", year: 2024 });
 
-  const { data: ohlcvData } = useOHLCVData({
-    symbol: "BTCUSD",
-    timeframe: "1d",
-    year: 2024,
-  });
+  const [selectedTicker, setSelectedTicker] = useState("BTCUSD");
+  const [simPhase, setSimPhase] = useState<"idle" | "animating" | "complete">("idle");
+  const [simProgress, setSimProgress] = useState(0);
+
+  // Compute prices for tickers with real data
+  const tickerPrices = useMemo(() => {
+    const prices: Record<string, { price: number; change: number }> = {
+      ...STATIC_PRICES,
+    };
+    if (btcData.length > 0) {
+      const first = btcData[0].close;
+      const last = btcData[btcData.length - 1].close;
+      prices.BTCUSD = { price: last, change: ((last - first) / first) * 100 };
+    }
+    if (aaplData.length > 0) {
+      const first = aaplData[0].close;
+      const last = aaplData[aaplData.length - 1].close;
+      prices.AAPL = { price: last, change: ((last - first) / first) * 100 };
+    }
+    return prices;
+  }, [btcData, aaplData]);
+
+  // Active chart data
+  const chartData = useMemo(() => {
+    if (selectedTicker === "BTCUSD") return btcData;
+    if (selectedTicker === "AAPL") return aaplData;
+    return [];
+  }, [selectedTicker, btcData, aaplData]);
+
+  const hasChartData = chartData.length > 0;
+
+  const demoTradeMarkers = useMemo(() => {
+    if (chartData.length === 0) return null;
+    return generateDemoTradeMarkers(chartData);
+  }, [chartData]);
+
+  // Event markers filtered to chart data range
+  const eventMarkers = useMemo(() => {
+    if (chartData.length === 0) return [];
+    const rangeStart = chartData[0].timestamp;
+    const rangeEnd = chartData[chartData.length - 1].timestamp;
+    return events
+      .filter((e) => {
+        const t = new Date(e.timestamp).getTime();
+        return t >= rangeStart && t <= rangeEnd;
+      })
+      .map((e) => ({
+        time: new Date(e.timestamp).getTime(),
+        label: e.type,
+        color:
+          e.impactScore >= 7
+            ? "#ef4444"
+            : e.impactScore >= 4
+              ? "#f59e0b"
+              : "#22c55e",
+      }));
+  }, [events, chartData]);
+
+  const handleSelectTicker = useCallback((symbol: string) => {
+    setSelectedTicker(symbol);
+    setSimPhase("idle");
+    setSimProgress(0);
+  }, []);
+
+  const handlePlaySimulation = useCallback(() => {
+    if (!hasChartData) return;
+    setSimPhase("animating");
+    setSimProgress(0);
+  }, [hasChartData]);
+
+  const handleAnimationComplete = useCallback(() => {
+    setSimPhase("complete");
+  }, []);
+
+  const handleReset = useCallback(() => {
+    setSimPhase("idle");
+    setSimProgress(0);
+  }, []);
 
   const isLoading = eventsLoading || strategiesLoading;
 
+  // ── Loading skeleton ──────────────────────────────────────────
   if (isLoading) {
     return (
-      <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Dashboard</h1>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <div className="h-4 w-24 animate-pulse rounded bg-muted" />
-              </CardHeader>
-              <CardContent>
-                <div className="h-8 w-16 animate-pulse rounded bg-muted" />
-              </CardContent>
-            </Card>
+      <div className="space-y-3">
+        <div className="flex gap-px">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-[52px] flex-1 animate-pulse bg-muted/20 first:rounded-l-md last:rounded-r-md"
+            />
           ))}
         </div>
+        <div className="h-[480px] animate-pulse rounded-lg bg-muted/10" />
       </div>
     );
   }
 
-  const recentEvents = events.slice(-5).reverse();
-  const recentStrategies = strategies.slice(-5).reverse();
-
-  const backtestCount = results.length;
-  const avgReturn =
-    results.length > 0
-      ? results.reduce((sum, r) => sum + r.totalReturn, 0) / results.length
-      : null;
+  const activePriceData = tickerPrices[selectedTicker];
+  const recentEvents = events.slice(-4).reverse();
+  const recentStrategies = strategies.slice(-4).reverse();
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Dashboard</h1>
-        <div className="flex items-center gap-2">
-          <Link href="/strategies/new">
-            <Button variant="outline" size="sm">
-              New Strategy
-            </Button>
-          </Link>
-          <Link href="/backtest">
-            <Button variant="outline" size="sm">
-              Run Backtest
-            </Button>
-          </Link>
-          <Link href="/events">
-            <Button variant="outline" size="sm">
-              Add Event
-            </Button>
-          </Link>
+    <div className="space-y-3">
+      {/* ── Ticker Strip ─────────────────────────────────────── */}
+      <div className="flex gap-px overflow-x-auto rounded-md border border-border/30">
+        {TICKERS.map((t, idx) => {
+          const isActive = t.symbol === selectedTicker;
+          const priceData = tickerPrices[t.symbol];
+          const isFirst = idx === 0;
+          const isLast = idx === TICKERS.length - 1;
+
+          return (
+            <button
+              key={t.symbol}
+              onClick={() => handleSelectTicker(t.symbol)}
+              className={cn(
+                "flex-1 min-w-[120px] px-3 py-2.5 text-left transition-colors border-r border-border/20 last:border-r-0",
+                isFirst && "rounded-l-md",
+                isLast && "rounded-r-md",
+                isActive
+                  ? "bg-primary/[0.06]"
+                  : "bg-transparent hover:bg-card/40"
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className={cn(
+                    "text-[11px] font-semibold tracking-wide",
+                    isActive ? "text-primary" : "text-muted-foreground"
+                  )}
+                >
+                  {t.symbol}
+                </span>
+                {priceData && (
+                  <span
+                    className={cn(
+                      "text-[10px] font-mono tabular-nums",
+                      priceData.change >= 0
+                        ? "text-success"
+                        : "text-destructive"
+                    )}
+                  >
+                    {priceData.change >= 0 ? "+" : ""}
+                    {priceData.change.toFixed(2)}%
+                  </span>
+                )}
+              </div>
+              <div className="mt-1">
+                <span
+                  className={cn(
+                    "font-mono text-[13px] tabular-nums",
+                    isActive ? "text-foreground" : "text-foreground/70"
+                  )}
+                >
+                  {priceData ? fmtPrice(priceData.price) : "\u2014"}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ── Chart ────────────────────────────────────────────── */}
+      <div className="rounded-lg border border-border/30">
+        {/* Header bar */}
+        <div className="flex items-center justify-between px-4 py-2 border-b border-border/20">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold tracking-wide">
+              {selectedTicker}
+            </span>
+            {activePriceData && (
+              <>
+                <span className="font-mono text-sm tabular-nums text-foreground/90">
+                  {fmtPrice(activePriceData.price)}
+                </span>
+                <span
+                  className={cn(
+                    "font-mono text-xs tabular-nums",
+                    activePriceData.change >= 0
+                      ? "text-success"
+                      : "text-destructive"
+                  )}
+                >
+                  {activePriceData.change >= 0 ? "+" : ""}
+                  {activePriceData.change.toFixed(2)}%
+                </span>
+              </>
+            )}
+            <span className="text-[11px] text-muted-foreground/60">
+              1D
+            </span>
+            {simPhase === "animating" && (
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary animate-status-blink" />
+                <span className="text-[11px] font-medium text-primary tabular-nums">
+                  {simProgress.toFixed(0)}%
+                </span>
+              </div>
+            )}
+            {simPhase === "complete" && (
+              <span className="text-[11px] text-success">Complete</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            {simPhase === "idle" && hasChartData && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={handlePlaySimulation}
+                className="h-7 gap-1.5 px-2.5 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                <Play className="h-3 w-3" />
+                Simulate
+              </Button>
+            )}
+            {simPhase === "complete" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={handleReset}
+                className="h-7 gap-1.5 px-2.5 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Chart body */}
+        <div className="p-1">
+          {hasChartData ? (
+            <TradingChart
+              data={simPhase === "animating" ? [] : chartData}
+              height={440}
+              animationData={simPhase === "animating" ? chartData : null}
+              tradeMarkers={simPhase !== "idle" ? demoTradeMarkers : null}
+              onAnimationComplete={handleAnimationComplete}
+              onAnimationProgress={setSimProgress}
+              eventMarkers={
+                simPhase !== "animating" ? eventMarkers : undefined
+              }
+            />
+          ) : (
+            <div className="flex items-center justify-center h-[440px]">
+              <p className="text-sm text-muted-foreground">
+                No data available for {selectedTicker}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Stat Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Total Strategies
-            </CardTitle>
-            <BarChart3 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{strategies.length}</div>
-            <p className="text-xs text-muted-foreground">
-              Trading strategies configured
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Events</CardTitle>
-            <Calendar className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{events.length}</div>
-            <p className="text-xs text-muted-foreground">
-              Economic events tracked
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Backtests Run</CardTitle>
-            <PlayCircle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{backtestCount}</div>
-            <p className="text-xs text-muted-foreground">
-              Total simulations executed
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg Return</CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {avgReturn !== null
-                ? `${(avgReturn * 100).toFixed(1)}%`
-                : "--"}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Average backtest return
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Market Overview Chart */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg">Market Overview - BTCUSD</CardTitle>
-            <Link href="/backtest">
-              <Button variant="outline" size="sm">
-                Run Backtest
-              </Button>
+      {/* ── Bottom panels ────────────────────────────────────── */}
+      <div className="grid gap-3 md:grid-cols-2">
+        {/* Events */}
+        <div className="rounded-lg border border-border/30">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-border/20">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Events
+            </span>
+            <Link
+              href="/events"
+              className="text-[11px] text-muted-foreground/60 hover:text-foreground transition-colors"
+            >
+              View all
             </Link>
           </div>
-        </CardHeader>
-        <CardContent>
-          {ohlcvData.length > 0 ? (
-            <TradingChart
-              data={ohlcvData}
-              height={400}
-              eventMarkers={events.map((e) => ({
-                time: new Date(e.timestamp).getTime(),
-                label: e.type,
-                color:
-                  e.impactScore >= 7
-                    ? "#ef4444"
-                    : e.impactScore >= 4
-                      ? "#f59e0b"
-                      : "#22c55e",
-              }))}
-            />
+          {recentEvents.length === 0 ? (
+            <div className="px-3 py-6 text-center">
+              <p className="text-xs text-muted-foreground">
+                No events tracked
+              </p>
+            </div>
           ) : (
-            <div className="flex items-center justify-center py-12">
-              <p className="text-muted-foreground">Loading chart data...</p>
+            <div className="divide-y divide-border/15">
+              {recentEvents.map((event) => (
+                <div
+                  key={event.id}
+                  className="flex items-center justify-between px-3 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] leading-tight truncate">
+                      {event.description}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {event.type} &middot; Impact {event.impactScore}/10
+                    </p>
+                  </div>
+                  <span className="ml-3 text-[11px] text-muted-foreground/60 whitespace-nowrap">
+                    {formatDate(event.timestamp)}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Recent Activity */}
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Recent Events */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Recent Events</CardTitle>
-              <Link href="/events">
-                <Button variant="ghost" size="sm">
-                  View all
-                </Button>
-              </Link>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {recentEvents.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No events yet. Add your first economic event to get started.
+        {/* Strategies */}
+        <div className="rounded-lg border border-border/30">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-border/20">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Strategies
+            </span>
+            <Link
+              href="/strategies"
+              className="text-[11px] text-muted-foreground/60 hover:text-foreground transition-colors"
+            >
+              View all
+            </Link>
+          </div>
+          {recentStrategies.length === 0 ? (
+            <div className="px-3 py-6 text-center">
+              <p className="text-xs text-muted-foreground">
+                No strategies configured
               </p>
-            ) : (
-              <div className="space-y-3">
-                {recentEvents.map((event) => (
-                  <div
-                    key={event.id}
-                    className="flex items-center justify-between rounded-md border p-3"
-                  >
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium leading-none">
-                        {event.description}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {event.type} - Impact: {event.impactScore}/10
-                      </p>
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {formatDate(event.timestamp)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Recent Strategies */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Recent Strategies</CardTitle>
-              <Link href="/strategies">
-                <Button variant="ghost" size="sm">
-                  View all
-                </Button>
-              </Link>
             </div>
-          </CardHeader>
-          <CardContent>
-            {recentStrategies.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No strategies yet. Create your first trading strategy to get
-                started.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {recentStrategies.map((strategy) => (
-                  <div
-                    key={strategy.id}
-                    className="flex items-center justify-between rounded-md border p-3"
-                  >
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium leading-none">
-                        {strategy.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {strategy.rules.length}{" "}
-                        {strategy.rules.length === 1 ? "rule" : "rules"}
-                      </p>
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {formatDate(strategy.createdAt)}
-                    </span>
+          ) : (
+            <div className="divide-y divide-border/15">
+              {recentStrategies.map((strategy) => (
+                <div
+                  key={strategy.id}
+                  className="flex items-center justify-between px-3 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] leading-tight truncate">
+                      {strategy.name}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {strategy.rules.length}{" "}
+                      {strategy.rules.length === 1 ? "rule" : "rules"}
+                    </p>
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                  <span className="ml-3 text-[11px] text-muted-foreground/60 whitespace-nowrap">
+                    {formatDate(strategy.createdAt)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

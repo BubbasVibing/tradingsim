@@ -44,7 +44,7 @@ export default function BacktestResultPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Backtest Result</h1>
+        <h1 className="text-2xl font-bold">Backtest Result</h1>
         <div className="flex items-center justify-center py-12">
           <p className="text-muted-foreground">Loading result...</p>
         </div>
@@ -55,7 +55,7 @@ export default function BacktestResultPage() {
   if (error) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Backtest Result</h1>
+        <h1 className="text-2xl font-bold">Backtest Result</h1>
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-6 text-center">
           <p className="text-destructive">{error}</p>
         </div>
@@ -66,7 +66,7 @@ export default function BacktestResultPage() {
   if (!result) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold">Backtest Result</h1>
+        <h1 className="text-2xl font-bold">Backtest Result</h1>
         <div className="flex items-center justify-center py-12">
           <p className="text-muted-foreground">Result not found.</p>
         </div>
@@ -95,7 +95,7 @@ export default function BacktestResultPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Backtest Result</h1>
+        <h1 className="text-2xl font-bold">Backtest Result</h1>
         <p className="mt-1 text-muted-foreground">
           {result.symbol} - {result.timeframe} | {result.startDate} to{" "}
           {result.endDate}

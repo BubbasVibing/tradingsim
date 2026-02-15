@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Strategy } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,12 +45,17 @@ export function BacktestConfig({
 }: BacktestConfigProps) {
   const [symbol, setSymbol] = useState("AAPL");
   const [timeframe, setTimeframe] = useState("1d");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [strategyId, setStrategyId] = useState<number>(
-    strategies[0]?.id ?? 0
-  );
+  const [startDate, setStartDate] = useState("2024-01-01");
+  const [endDate, setEndDate] = useState("2024-12-31");
+  const [strategyId, setStrategyId] = useState<number>(0);
   const [initialCapital, setInitialCapital] = useState(10000);
+
+  // Auto-select first strategy when strategies load
+  useEffect(() => {
+    if (strategies.length > 0 && strategyId === 0) {
+      setStrategyId(strategies[0].id);
+    }
+  }, [strategies, strategyId]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -68,9 +73,9 @@ export function BacktestConfig({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Backtest Configuration</CardTitle>
+        <CardTitle>Simulation Config</CardTitle>
         <CardDescription>
-          Configure the parameters for your backtest run.
+          Set up your backtest parameters and run the simulation.
         </CardDescription>
       </CardHeader>
       <form onSubmit={handleSubmit}>
@@ -78,12 +83,14 @@ export function BacktestConfig({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="symbol">Symbol</Label>
-              <Input
+              <Select
                 id="symbol"
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value)}
-                placeholder="e.g. AAPL"
-              />
+              >
+                <option value="AAPL">AAPL</option>
+                <option value="BTCUSD">BTCUSD</option>
+              </Select>
             </div>
 
             <div className="space-y-2">
@@ -165,7 +172,7 @@ export function BacktestConfig({
             disabled={isRunning || !symbol || !startDate || !endDate || !strategyId}
             className="w-full"
           >
-            {isRunning ? "Running..." : "Run Backtest"}
+            {isRunning ? "Simulating..." : "Run Simulation"}
           </Button>
         </CardFooter>
       </form>

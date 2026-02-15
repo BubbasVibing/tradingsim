@@ -50,7 +50,7 @@ export default function EditStrategyPage() {
   if (strategiesLoading) {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
-        <h1 className="text-3xl font-bold">Edit Strategy</h1>
+        <h1 className="text-2xl font-bold">Edit Strategy</h1>
         <div className="flex items-center justify-center py-12">
           <p className="text-muted-foreground">Loading strategy...</p>
         </div>
@@ -61,7 +61,7 @@ export default function EditStrategyPage() {
   if (notFound) {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
-        <h1 className="text-3xl font-bold">Edit Strategy</h1>
+        <h1 className="text-2xl font-bold">Edit Strategy</h1>
         <div className="flex flex-col items-center justify-center rounded-lg border bg-card p-12">
           <h3 className="text-lg font-medium">Strategy Not Found</h3>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -78,7 +78,7 @@ export default function EditStrategyPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-3xl font-bold">Edit Strategy</h1>
+      <h1 className="text-2xl font-bold">Edit Strategy</h1>
       <StrategyBuilder
         strategy={strategy}
         onSave={handleSave}

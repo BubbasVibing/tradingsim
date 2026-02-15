@@ -19,12 +19,18 @@ export function useBacktest() {
     progress,
     result,
     error,
+    animationPhase,
+    simulatedBars,
+    animationProgress,
     setRunning,
     setProgress,
     setConfig,
     setResult,
     setError,
     addToHistory,
+    setSimulatedBars,
+    setAnimationPhase,
+    setAnimationProgress,
   } = useBacktestStore();
 
   // Initialize the web worker and wrap it with Comlink
@@ -34,11 +40,14 @@ export function useBacktest() {
       { type: "module" }
     );
 
-    // Listen for raw progress messages posted outside of Comlink's RPC channel
+    // Listen for raw messages posted outside of Comlink's RPC channel
     worker.addEventListener("message", (event: MessageEvent) => {
-      const data = event.data as BacktestProgress | undefined;
+      const data = event.data as (BacktestProgress | { type: "SIMULATED_DATA"; bars: unknown[] }) | undefined;
       if (data && data.type === "PROGRESS") {
-        setProgress(data.progress);
+        setProgress((data as BacktestProgress).progress);
+      }
+      if (data && data.type === "SIMULATED_DATA") {
+        setSimulatedBars((data as { type: string; bars: BacktestProgress[] }).bars as never);
       }
     });
 
@@ -50,7 +59,7 @@ export function useBacktest() {
       workerRef.current = null;
       apiRef.current = null;
     };
-  }, [setProgress]);
+  }, [setProgress, setSimulatedBars]);
 
   const runBacktest = useCallback(
     async (config: BacktestConfig): Promise<BacktestResult | null> => {
@@ -66,6 +75,7 @@ export function useBacktest() {
 
         const backtestResult = await apiRef.current.runBacktest(config);
 
+        // Store result but don't end running state — animation handles that
         setResult(backtestResult);
         addToHistory(backtestResult);
 
@@ -80,5 +90,16 @@ export function useBacktest() {
     [setConfig, setRunning, setProgress, setResult, setError, addToHistory]
   );
 
-  return { runBacktest, isRunning, progress, result, error };
+  return {
+    runBacktest,
+    isRunning,
+    progress,
+    result,
+    error,
+    animationPhase,
+    simulatedBars,
+    animationProgress,
+    setAnimationPhase,
+    setAnimationProgress,
+  };
 }

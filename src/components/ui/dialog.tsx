@@ -59,7 +59,7 @@ function Dialog({ open, onOpenChange, children }: DialogProps) {
   return (
     <dialog
       ref={dialogRef}
-      className="fixed inset-0 z-50 m-auto max-h-[85vh] w-full max-w-lg rounded-lg border bg-background p-0 text-foreground shadow-lg backdrop:bg-black/80 open:animate-in open:fade-in-0 open:zoom-in-95"
+      className="fixed inset-0 z-50 m-auto max-h-[85vh] w-full max-w-lg rounded-lg border border-border/50 bg-background p-0 text-foreground shadow-lg backdrop:bg-black/60 backdrop:backdrop-blur-sm open:animate-in open:fade-in-0 open:zoom-in-95"
       onClick={handleBackdropClick}
     >
       {children}

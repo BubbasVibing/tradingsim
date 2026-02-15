@@ -135,6 +135,9 @@ class BacktestWorker {
       this.applyEventImpacts(simulatedData, config.events, config.aiTheses);
     }
 
+    // Send simulated data to client for chart animation
+    self.postMessage({ type: "SIMULATED_DATA", bars: simulatedData });
+
     // 3. Run simulation
     let capital = new Decimal(config.initialCapital);
     const commission = config.commission || 0.001; // 0.1% default

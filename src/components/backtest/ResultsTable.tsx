@@ -64,8 +64,8 @@ export function ResultsTable({ trades }: ResultsTableProps) {
               className={cn(
                 "text-right tabular-nums font-medium",
                 trade.pnl >= 0
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
+                  ? "text-success"
+                  : "text-destructive"
               )}
             >
               {cn_pnl(trade.pnl)}
@@ -74,8 +74,8 @@ export function ResultsTable({ trades }: ResultsTableProps) {
               className={cn(
                 "text-right tabular-nums",
                 trade.pnlPercent >= 0
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
+                  ? "text-success"
+                  : "text-destructive"
               )}
             >
               {cn_pnl_percent(trade.pnlPercent)}

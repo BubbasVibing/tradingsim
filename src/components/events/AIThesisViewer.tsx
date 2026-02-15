@@ -101,8 +101,8 @@ export function AIThesisViewer({ thesis, isLoading }: AIThesisViewerProps) {
               className={cn(
                 "text-lg font-bold tabular-nums",
                 thesis.priceImpactPercent >= 0
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
+                  ? "text-success"
+                  : "text-destructive"
               )}
             >
               {thesis.priceImpactPercent >= 0 ? "+" : ""}
